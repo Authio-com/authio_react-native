@@ -2,7 +2,7 @@
 // and memberships. Mount once near your app root:
 //
 // ```tsx
-// <AuthioProvider publishableKey={...} apiUrl="https://api.authio.com">
+// <AuthioProvider publishableKey={...} projectId="proj_…">
 //   <App />
 // </AuthioProvider>
 // ```
@@ -63,7 +63,7 @@ export function AuthioProvider(props: AuthioProviderProps): JSX.Element {
     () => explicit ?? new AuthioClient(opts as AuthioClientOptions),
     // Intentionally only rebuild when key/url change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [explicit, opts.publishableKey, opts.apiUrl],
+    [explicit, opts.publishableKey, opts.apiUrl, opts.projectId, opts.passkeyOrigin],
   );
 
   const [isLoaded, setIsLoaded] = React.useState(false);
@@ -74,9 +74,45 @@ export function AuthioProvider(props: AuthioProviderProps): JSX.Element {
     React.useState<Organization | null>(null);
   const [activeRole, setActiveRole] = React.useState<string | null>(null);
 
-  // Persist + fan out to all derived state in one helper.
-  const setSession = React.useCallback(
+  // The latest session, readable by callbacks before React re-renders.
+  const sessionRef = React.useRef<AuthioSession | null>(null);
+
+  // Load the user + memberships for a session. A refused token clears it.
+  const load = React.useCallback(
+    async (current: AuthioSession): Promise<void> => {
+      try {
+        const [me, orgs] = await Promise.all([
+          client.getMe(current),
+          client.listMyOrganizations(current),
+        ]);
+        // Signed out, or moved on to another session, while we waited.
+        if (sessionRef.current?.sessionId !== current.sessionId) return;
+        setUser(me);
+        setMemberships(orgs);
+        const m = current.orgId
+          ? orgs.find((row) => row.organizationId === current.orgId)
+          : undefined;
+        setActiveOrg(m?.organization ?? null);
+        setActiveRole(current.orgId ? current.role ?? m?.role ?? null : null);
+      } catch (e) {
+        if (
+          e instanceof AuthioError &&
+          (e.status === 401 || e.status === 403) &&
+          sessionRef.current?.accessToken === current.accessToken
+        ) {
+          await applySession(null);
+        }
+        // Don't kill the session on a transient network blip — just leave
+        // the previous user/memberships in place.
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [client],
+  );
+
+  const applySession = React.useCallback(
     async (next: AuthioSession | null) => {
+      sessionRef.current = next;
       setSessionState(next);
       if (next) {
         await client.persist(next);
@@ -91,41 +127,22 @@ export function AuthioProvider(props: AuthioProviderProps): JSX.Element {
     [client],
   );
 
+  // Hand the provider a session: persists it, and loads the user when it is a
+  // new sign-in rather than a renewed token.
+  const setSession = React.useCallback(
+    async (next: AuthioSession | null) => {
+      const isNew = next?.sessionId !== sessionRef.current?.sessionId;
+      await applySession(next);
+      if (next && isNew) await load(next);
+    },
+    [applySession, load],
+  );
+
   // Refresh user + memberships against the server using the current
-  // session. Safe to call repeatedly; failures clear the local state.
+  // session. Safe to call repeatedly.
   const refresh = React.useCallback(async () => {
-    const current = session;
-    if (!current) {
-      setUser(null);
-      setMemberships([]);
-      setActiveOrg(null);
-      setActiveRole(null);
-      return;
-    }
-    try {
-      const [me, orgs] = await Promise.all([
-        client.getMe(current),
-        client.listMyOrganizations(current),
-      ]);
-      setUser(me);
-      setMemberships(orgs);
-      if (current.orgId) {
-        const m = orgs.find((row) => row.organizationId === current.orgId);
-        setActiveOrg(m?.organization ?? null);
-        setActiveRole(current.role ?? m?.role ?? null);
-      } else {
-        setActiveOrg(null);
-        setActiveRole(null);
-      }
-    } catch (e) {
-      if (e instanceof AuthioError && (e.status === 401 || e.status === 403)) {
-        await setSession(null);
-        return;
-      }
-      // Don't kill the session on a transient network blip — just leave
-      // the previous user/memberships in place.
-    }
-  }, [client, session, setSession]);
+    if (sessionRef.current) await load(sessionRef.current);
+  }, [load]);
 
   // Boot: load any persisted session, verify, populate state.
   React.useEffect(() => {
@@ -139,31 +156,16 @@ export function AuthioProvider(props: AuthioProviderProps): JSX.Element {
           return;
         }
         const ok = await client.verify(persisted);
-        if (cancelled) return;
+        // The app may have signed someone in while we were checking.
+        if (cancelled || sessionRef.current) return;
         if (!ok) {
           await client.clear();
           setIsLoaded(true);
           return;
         }
+        sessionRef.current = persisted;
         setSessionState(persisted);
-        try {
-          const [me, orgs] = await Promise.all([
-            client.getMe(persisted),
-            client.listMyOrganizations(persisted),
-          ]);
-          if (cancelled) return;
-          setUser(me);
-          setMemberships(orgs);
-          if (persisted.orgId) {
-            const m = orgs.find(
-              (row) => row.organizationId === persisted.orgId,
-            );
-            setActiveOrg(m?.organization ?? null);
-            setActiveRole(persisted.role ?? m?.role ?? null);
-          }
-        } catch {
-          /* keep session, fail open for transient errors */
-        }
+        await load(persisted);
       } finally {
         if (!cancelled) setIsLoaded(true);
       }
@@ -171,10 +173,10 @@ export function AuthioProvider(props: AuthioProviderProps): JSX.Element {
     return () => {
       cancelled = true;
     };
-  }, [client]);
+  }, [client, load]);
 
   const signOut = React.useCallback(async () => {
-    const current = session;
+    const current = sessionRef.current;
     if (current) {
       try {
         await client.revokeSession({ session: current });
@@ -183,7 +185,7 @@ export function AuthioProvider(props: AuthioProviderProps): JSX.Element {
       }
     }
     await setSession(null);
-  }, [client, session, setSession]);
+  }, [client, setSession]);
 
   const switchOrganization = React.useCallback(
     async (organizationId: string) => {
@@ -197,6 +199,7 @@ export function AuthioProvider(props: AuthioProviderProps): JSX.Element {
         session,
         organizationId,
       });
+      sessionRef.current = next;
       setSessionState(next);
       const m = memberships.find(
         (row) => row.organizationId === organizationId,

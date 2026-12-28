@@ -25,9 +25,9 @@ describe("AuthioClient construction", () => {
     expect(c.apiUrl).toBe("https://api.example.com");
   });
 
-  it("defaults to https://api.authio.com when no apiUrl", () => {
+  it("defaults to the sign-in host when no apiUrl", () => {
     const c = new AuthioClient({ publishableKey: "pk_test_x" });
-    expect(c.apiUrl).toBe("https://api.authio.com");
+    expect(c.apiUrl).toBe("https://identity.authio.com");
   });
 });
 
@@ -36,6 +36,7 @@ describe("AuthioClient HTTP behaviour", () => {
     const fetchMock = mockFetchOk({}, { status: 202 });
     const c = new AuthioClient({
       publishableKey: "pk_test_x",
+      projectId: "proj_1",
       apiUrl: "https://api.example.com",
       fetch: fetchMock as unknown as typeof fetch,
       storage: new MemoryStorage(),
@@ -50,11 +51,13 @@ describe("AuthioClient HTTP behaviour", () => {
     expect(init.method).toBe("POST");
     const headers = init.headers as Record<string, string>;
     expect(headers["x-authio-publishable-key"]).toBe("pk_test_x");
+    expect(headers["x-authio-project"]).toBe("proj_1");
     expect(headers["content-type"]).toBe("application/json");
     expect(headers["accept"]).toBe("application/json");
     expect(JSON.parse(init.body as string)).toEqual({
       destination: "user@example.com",
       redirect_uri: "myapp://auth",
+      client_state_nonce: expect.stringMatching(/^[\w-]{22}$/),
     });
   });
 

@@ -4,12 +4,12 @@ import { AuthioProvider } from "@useauthio/react-native";
 
 const PUBLISHABLE_KEY =
   process.env.EXPO_PUBLIC_AUTHIO_PUBLISHABLE_KEY ?? "pk_test_replace_me";
-const API_URL =
-  process.env.EXPO_PUBLIC_AUTHIO_API_URL ?? "https://api.authio.com";
+const PROJECT_ID =
+  process.env.EXPO_PUBLIC_AUTHIO_PROJECT_ID ?? "proj_replace_me";
 
 export default function RootLayout(): React.JSX.Element {
   return (
-    <AuthioProvider publishableKey={PUBLISHABLE_KEY} apiUrl={API_URL}>
+    <AuthioProvider publishableKey={PUBLISHABLE_KEY} projectId={PROJECT_ID}>
       <Slot />
     </AuthioProvider>
   );

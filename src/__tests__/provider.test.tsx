@@ -5,6 +5,7 @@ import { AuthioClient } from "../client";
 import { AuthioProvider } from "../provider";
 import { MemoryStorage } from "../storage";
 import {
+  useAuthio,
   useUser,
   useOrganizations,
   useActiveOrganization,
@@ -302,5 +303,41 @@ describe("hooks: switchOrganization + signOut", () => {
 
     await waitFor(() => expect(user?.isSignedIn).toBe(false));
     expect(await storage.get("authio.session")).toBeNull();
+  });
+
+  it("setSession after a sign-in shows the user as signed in", async () => {
+    const client = newClient({
+      fetchImpl: fetchRouter({
+        "/v1/me/organizations": () => jsonResp(membershipsBody()),
+        "/v1/me": () => jsonResp(meBody()),
+      }) as unknown as typeof fetch,
+      storage: new MemoryStorage(),
+    });
+    let auth!: ReturnType<typeof useAuthio>;
+    function Probe() {
+      auth = useAuthio();
+      return null;
+    }
+    render(
+      <AuthioProvider publishableKey="pk" client={client}>
+        <Probe />
+      </AuthioProvider>,
+    );
+    await waitFor(() => expect(auth.isLoaded).toBe(true));
+    const stale = auth;
+    await act(async () => {
+      await stale.setSession({
+        sessionId: "sess_1",
+        userId: "usr_1",
+        orgId: "org_1",
+        role: "admin",
+        accessToken: "at",
+        expiresAt: "2099-01-01T00:00:00Z",
+      });
+      // The handler that signed in still holds the old context value.
+      await stale.refresh();
+    });
+    expect(auth.user?.email).toBe("x@y.com");
+    expect(auth.activeOrganization?.name).toBe("Acme");
   });
 });

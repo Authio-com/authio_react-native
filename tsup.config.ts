@@ -1,14 +1,12 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: {
-    index: "src/index.ts",
-    client: "src/client.ts",
-    hooks: "src/hooks.ts",
-    provider: "src/provider.tsx",
-    types: "src/types.ts",
-  },
-  format: ["cjs", "esm"],
+  entry: ["src/index.ts", "src/client.ts", "src/hooks.ts", "src/provider.tsx", "src/types.ts"],
+  // CommonJS only. In an ES module build esbuild turns require("react-native")
+  // into a shim that Metro can't see, so released apps could load neither
+  // passkeys nor storage. Every entry in package.json runs dist/index.js, so
+  // there is one copy of the React context.
+  format: ["cjs"],
   dts: true,
   clean: true,
   sourcemap: true,
@@ -17,6 +15,7 @@ export default defineConfig({
     "react",
     "react-native",
     "react-native-passkey",
+    "expo-application",
     "@react-native-async-storage/async-storage",
   ],
   target: "es2020",

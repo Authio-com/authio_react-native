@@ -16,7 +16,7 @@ ships:
 cd examples/expo
 pnpm install
 EXPO_PUBLIC_AUTHIO_PUBLISHABLE_KEY=pk_test_xxx \
-EXPO_PUBLIC_AUTHIO_API_URL=https://api.authio.com \
+EXPO_PUBLIC_AUTHIO_PROJECT_ID=proj_xxx \
 pnpm start
 ```
 
@@ -32,10 +32,9 @@ uses the hooks (`useUser`, `useOrganizations`, `useActiveOrganization`,
 `useSwitchOrganization`, `useSignOut`) to drive UI and calls into the
 imperative `client` for the sign-in actions.
 
-Deep links arrive in `Linking.addEventListener("url", …)`. We forward magic-link
-URLs (`?token=…`) to `client.consumeMagicLinkCallback(url)` and OAuth URLs
-(`?state=…`) to `client.consumeOAuthCallback(url)`. The `state` map inside the
-SDK matches them with the pending `signInWithOAuth(...)` promise.
+Deep links arrive in `Linking.addEventListener("url", …)`. Email links and OAuth
+both come back with a one-time `code`; `client.consumeOAuthCallback(url)` turns
+it into a session, which goes to `authio.setSession(session)`.
 
 ## Custom domain / RP ID
 

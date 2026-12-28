@@ -4,6 +4,27 @@ All notable changes to `@useauthio/react-native` are documented here. This
 project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] — 2026-12-27
+
+Sign-in by email link, by OAuth and with passkeys did not work in 0.2.0 without
+workarounds. Existing workarounds keep working.
+
+### Added
+- `projectId` on `AuthioProvider` and `AuthioClient`. Sign-in needs it.
+- `passkeyOrigin`: the website your passkeys belong to.
+- `step_up_required` error when the server wants an extra sign-in step.
+
+### Fixed
+- Email links and OAuth: redeem the one-time code the server returns. They also
+  survive the OS closing the app, and can be retried after a network failure.
+- Links are accepted only on the device that started the sign-in.
+- Passkeys: read the server's options, and send only fields it accepts.
+- The default address was the management API; it is now `identity.authio.com`.
+- `setSession` loads the user, so the hooks show them as signed in, and
+  `refresh` no longer uses an old session.
+- Released apps could not load `react-native-passkey`, AsyncStorage or
+  `Linking`. The package now ships one CommonJS build that Metro can read.
+
 ## [0.2.0] — 2026-06-12
 
 ### Changed

@@ -31,22 +31,20 @@ export default function SignInScreen(): React.JSX.Element {
   const [email, setEmail] = React.useState("");
   const [busy, setBusy] = React.useState<string | null>(null);
 
+  const { client, setSession } = authio;
   React.useEffect(() => {
-    const sub = Linking.addEventListener("url", async ({ url }) => {
+    const handle = async (url: string | null) => {
+      if (!url || !/[?&](code|error)=/.test(url)) return;
       try {
-        if (url.includes("token=")) {
-          await authio.client.consumeMagicLinkCallback(url);
-          await authio.refresh();
-        } else if (url.includes("state=")) {
-          await authio.client.consumeOAuthCallback(url);
-          await authio.refresh();
-        }
+        await setSession(await client.consumeOAuthCallback(url));
       } catch (e) {
         Alert.alert("Auth error", String(e));
       }
-    });
+    };
+    void Linking.getInitialURL().then(handle);
+    const sub = Linking.addEventListener("url", ({ url }) => void handle(url));
     return () => sub.remove();
-  }, [authio]);
+  }, [client, setSession]);
 
   const wrap = async (label: string, fn: () => Promise<void>) => {
     setBusy(label);
@@ -107,8 +105,9 @@ export default function SignInScreen(): React.JSX.Element {
         title={busy === "passkey" ? "Passkey…" : "Sign in with passkey"}
         onPress={() =>
           wrap("passkey", async () => {
-            await authio.client.signInWithPasskey({ email: email || undefined });
-            await authio.refresh();
+            await setSession(
+              await client.signInWithPasskey({ email: email || undefined }),
+            );
           })
         }
       />
@@ -118,8 +117,7 @@ export default function SignInScreen(): React.JSX.Element {
         disabled={!email}
         onPress={() =>
           wrap("passkey-up", async () => {
-            await authio.client.signUpWithPasskey({ email });
-            await authio.refresh();
+            await setSession(await client.signUpWithPasskey({ email }));
           })
         }
       />
@@ -129,7 +127,7 @@ export default function SignInScreen(): React.JSX.Element {
         disabled={!email}
         onPress={() =>
           wrap("magic", async () => {
-            await authio.client.sendMagicLink({
+            await client.sendMagicLink({
               destination: email,
               redirectUri: REDIRECT_URI,
             });
@@ -142,11 +140,10 @@ export default function SignInScreen(): React.JSX.Element {
         title={busy === "google" ? "Opening…" : "Continue with Google"}
         onPress={() =>
           wrap("google", async () => {
-            await authio.client.signInWithOAuth({
+            await client.signInWithOAuth({
               provider: "google",
               redirectUri: REDIRECT_URI,
             });
-            await authio.refresh();
           })
         }
       />
