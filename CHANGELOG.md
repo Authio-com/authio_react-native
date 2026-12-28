@@ -4,7 +4,9 @@ All notable changes to `@useauthio/react-native` are documented here. This
 project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.3.0] — 2026-12-27
+## [0.3.1] — 2026-12-27
+
+0.3.0 was tagged but never published to npm.
 
 Sign-in by email link, by OAuth and with passkeys did not work in 0.2.0 without
 workarounds. Existing workarounds keep working.

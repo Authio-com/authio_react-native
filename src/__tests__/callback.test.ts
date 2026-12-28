@@ -146,13 +146,13 @@ describe("email link", () => {
     }
   });
 
-  it("lets the app retry the same link after a server failure", async () => {
+  it.each([429, 503])("lets the app retry the same link after a %i", async (status) => {
     const s = server();
     const { client } = device(s);
     await client.sendMagicLink({ destination: "x@y.com", redirectUri: "myapp://auth" });
-    s.failNext = 503;
+    s.failNext = status;
     await expect(client.consumeMagicLinkCallback(s.lastLink)).rejects.toMatchObject({
-      status: 503,
+      status,
     });
     s.failNext = 0;
     await expect(client.consumeMagicLinkCallback(s.lastLink)).resolves.toBeTruthy();

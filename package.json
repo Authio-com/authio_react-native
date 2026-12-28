@@ -1,6 +1,6 @@
 {
   "name": "@useauthio/react-native",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Authio React Native SDK — passwordless, multi-org auth with native passkeys.",
   "license": "MIT",
   "author": "Authio",

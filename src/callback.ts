@@ -98,11 +98,8 @@ async function consume(
     if (state) settleOAuth(state, env);
     return env;
   } catch (e) {
-    // The code survives a network or server failure, so the app may pass the
-    // same link again. Any other refusal is final.
-    if (e instanceof AuthioError && e.status >= 400 && e.status < 500) {
-      await dropPending(storage, pending);
-    }
+    // The code survives a failed exchange, so the sign-in stays pending and the
+    // app may pass the same link again.
     if (state) settleOAuth(state, e as Error);
     throw e;
   }
