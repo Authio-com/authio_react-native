@@ -14,7 +14,7 @@ describe("Passkey module presence", () => {
       apiUrl: "https://api.example.com",
       fetch: vi.fn(async () =>
         new Response(
-          JSON.stringify({ publicKey: {}, flowId: "f" }),
+          JSON.stringify({ challenge: "abc" }),
           { status: 200, headers: { "content-type": "application/json" } },
         ),
       ) as unknown as typeof fetch,
@@ -39,10 +39,7 @@ describe("Passkey module presence", () => {
       calls.push({ url, init });
       if (url.endsWith("/login/options")) {
         return new Response(
-          JSON.stringify({
-            publicKey: { challenge: "abc" },
-            flowId: "flow_1",
-          }),
+          JSON.stringify({ challenge: "abc", rpId: "example.com" }),
           { status: 200, headers: { "content-type": "application/json" } },
         );
       }
@@ -65,17 +62,31 @@ describe("Passkey module presence", () => {
     const c = new AuthioClient({
       publishableKey: "pk",
       apiUrl: "https://api.example.com",
+      passkeyOrigin: "https://example.com",
       fetch: fetchMock as unknown as typeof fetch,
       storage: new MemoryStorage(),
     });
     const session = await c.signInWithPasskey({ email: "x@y.com" });
     expect(session.sessionId).toBe("sess_1");
-    expect(fakePasskey.get).toHaveBeenCalledOnce();
+    expect(fakePasskey.get).toHaveBeenCalledExactlyOnceWith({
+      challenge: "abc",
+      rpId: "example.com",
+    });
     expect(calls.length).toBe(2);
     expect(calls[0]!.url).toContain("/login/options");
     expect(calls[1]!.url).toContain("/login/verify");
     const verifyBody = JSON.parse(calls[1]!.init.body as string);
-    expect(verifyBody.flow_id).toBe("flow_1");
+    // auth-core refuses a body with fields it does not know.
+    expect(Object.keys(verifyBody).sort()).toEqual([
+      "credential",
+      "device_signals",
+      "email",
+    ]);
+    for (const { init } of calls) {
+      expect((init.headers as Record<string, string>)["x-authio-origin"]).toBe(
+        "https://example.com",
+      );
+    }
     expect(verifyBody.credential).toEqual(fakeCredential);
   });
 
@@ -89,7 +100,7 @@ describe("Passkey module presence", () => {
 
     const fetchMock = vi.fn(async () =>
       new Response(
-        JSON.stringify({ publicKey: {}, flowId: "f" }),
+        JSON.stringify({ challenge: "abc" }),
         { status: 200, headers: { "content-type": "application/json" } },
       ),
     );

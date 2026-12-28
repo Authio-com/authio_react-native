@@ -44,7 +44,8 @@ export default function App() {
   return (
     <AuthioProvider
       publishableKey={process.env.EXPO_PUBLIC_AUTHIO_PUBLISHABLE_KEY!}
-      apiUrl="https://identity.authio.com"
+      projectId={process.env.EXPO_PUBLIC_AUTHIO_PROJECT_ID!}
+      passkeyOrigin="https://example.com" // only for passkeys: your website
     >
       <RootStack />
     </AuthioProvider>
@@ -74,7 +75,9 @@ export default function SignInScreen() {
     return (
       <Button
         title="Sign in with passkey"
-        onPress={() => authio.client.signInWithPasskey()}
+        onPress={async () =>
+          authio.setSession(await authio.client.signInWithPasskey())
+        }
       />
     );
   }
@@ -96,56 +99,64 @@ export default function SignInScreen() {
 
 ## Sign-in flows
 
-```ts
-// Passkey
-const session = await authio.client.signInWithPasskey();              // discoverable
-const session = await authio.client.signInWithPasskey({ email });     // scoped
-const session = await authio.client.signUpWithPasskey({ email });
+Each sign-in method returns a session. Pass it to `authio.setSession(session)`
+so the hooks see the person as signed in.
 
-// Magic link
-await authio.client.sendMagicLink({
+```ts
+const { client, setSession } = useAuthio();
+
+// Passkey
+await setSession(await client.signInWithPasskey());          // discoverable
+await setSession(await client.signInWithPasskey({ email })); // scoped
+await setSession(await client.signUpWithPasskey({ email }));
+
+// Email link: ends in your deep-link handler, below
+await client.sendMagicLink({
   destination: "user@example.com",
   redirectUri: "myapp://auth",
 });
-// When the deep link arrives:
-const session = await authio.client.consumeMagicLinkCallback(url);
 
-// OAuth — opens the system browser, awaits deep-link callback
-const session = await authio.client.signInWithOAuth({
+// Google and others: opens the system browser, ends in the same handler
+await client.signInWithOAuth({
   provider: "google",
   redirectUri: "myapp://auth",
 });
-// In your Linking.addEventListener("url", ...) handler:
-await authio.client.consumeOAuthCallback(url);
 
-// Multi-org
-const memberships = await authio.client.listMyOrganizations(session);
-const next = await authio.client.switchOrganization({
-  session,
-  organizationId: "org_...",
-});
-
-// Sign out
-await authio.client.revokeSession({ session });
+// Organizations and sign-out
+await authio.switchOrganization("org_...");
+await authio.signOut();
 ```
 
 ## Deep links
 
-Both magic-link and OAuth flows expect your app to declare a deep-link scheme
-(e.g. `myapp://`). When a callback URL arrives via
-`Linking.addEventListener("url", ...)`, forward it to the appropriate
-SDK method:
+Email links and OAuth both return to your app with a one-time code. Declare a
+scheme (e.g. `myapp`) and hand the link over. Handle the link that opened the
+app too: the OS may close it while the browser is in front.
 
 ```ts
-Linking.addEventListener("url", async ({ url }) => {
-  if (url.includes("token=")) {
-    await authio.client.consumeMagicLinkCallback(url);
-  } else if (url.includes("state=")) {
-    await authio.client.consumeOAuthCallback(url);
-  }
-  await authio.refresh();
-});
+useEffect(() => {
+  const handle = async (url: string | null) => {
+    if (!url || !/[?&](code|error)=/.test(url)) return;
+    try {
+      await setSession(await client.consumeOAuthCallback(url)); // email links too
+    } catch (e) {
+      // e.code: "oauth_cancelled", "oauth_invalid_callback", ...
+    }
+  };
+  void Linking.getInitialURL().then(handle);
+  const sub = Linking.addEventListener("url", ({ url }) => void handle(url));
+  return () => sub.remove();
+}, [client, setSession]);
 ```
+
+- `redirectUri` needs a name after the slashes: `myapp://auth`, not `myapp:///auth`.
+- A link only works on the device that asked for it, within 15 minutes. This
+  stops someone signing a person into the wrong account by sending them a link.
+- Passkeys work on iOS. Android passkeys are not supported by the Authio API
+  yet; offer email links or OAuth there.
+- OAuth needs a secure random source. If your app has no
+  `crypto.getRandomValues`, install `react-native-get-random-values` and import
+  it first in your entry file.
 
 ## Custom session storage
 
@@ -170,7 +181,7 @@ const storage = {
   },
 };
 
-<AuthioProvider publishableKey={...} apiUrl={...} storage={storage}>
+<AuthioProvider publishableKey={...} projectId={...} storage={storage}>
   <App />
 </AuthioProvider>
 ```
@@ -194,8 +205,9 @@ Stable local codes are in `AuthioErrorCode`:
 | `passkey_module_missing`    | `react-native-passkey` not installed          |
 | `passkey_cancelled`         | User dismissed the OS prompt                  |
 | `oauth_cancelled`           | OAuth flow cancelled or timed out             |
-| `oauth_invalid_callback`    | Deep-link URL missing required params         |
-| `magic_link_invalid_callback` | Deep-link URL missing `token`               |
+| `oauth_invalid_callback`    | Link not started on this device, expired, or malformed |
+| `magic_link_invalid_callback` | Link not started on this device, expired, or malformed |
+| `step_up_required`          | The server wants an extra sign-in step        |
 | `network_error`             | `fetch` itself failed                         |
 | `server_error`              | Non-2xx with no specific server code          |
 

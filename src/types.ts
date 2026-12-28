@@ -93,6 +93,17 @@ export type OAuthProvider =
 
 export interface AuthioClientOptions {
   publishableKey: string;
+  /**
+   * Your project's `proj_…` id. Sign-in needs it; leave it out only when your
+   * own `fetch` and `openURL` already add it.
+   */
+  projectId?: string;
+  /**
+   * The https origin your passkeys belong to, e.g. `https://example.com`: the
+   * domain in your associated domains (iOS) or asset links (Android). Apps
+   * send no Origin header, so passkeys need this.
+   */
+  passkeyOrigin?: string;
   apiUrl?: string;
   /**
    * Persistence layer for the cached session. Defaults to

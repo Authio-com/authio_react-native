@@ -1,12 +1,15 @@
-// Magic-link helpers. The send call is fire-and-forget; the consume
-// call decodes the session envelope auth-core returns when called with
-// `Accept: application/json` (added on the server side for the mobile
-// SDKs).
+// Magic-link helpers. The link in the email opens the browser, which hands the
+// app a one-time code by deep link; see callback.ts for that half.
 
 import type { HTTPClient } from "./http";
 import { AuthioError, AuthioErrorCode } from "./errors";
-import { decodeEnvelope, type DecodedEnvelope } from "./wire";
-import type { SessionEnvelopeWire } from "./types";
+import {
+  addPending,
+  canonicalRedirectUri,
+  dropPending,
+  randomNonce,
+} from "./pending";
+import type { SessionStorage } from "./types";
 
 export interface SendMagicLinkArgs {
   /** Email or e.164 phone. Auth-core decides which channel to use. */
@@ -27,6 +30,7 @@ export interface SendMagicLinkArgs {
  */
 export async function sendMagicLink(
   http: HTTPClient,
+  storage: SessionStorage,
   args: SendMagicLinkArgs,
 ): Promise<void> {
   if (!args.destination) {
@@ -35,40 +39,27 @@ export async function sendMagicLink(
       message: "sendMagicLink: destination is required",
     });
   }
-  await http.send<unknown>({
-    method: "POST",
-    path: "/v1/auth/magic-link/send",
-    body: {
-      destination: args.destination,
-      redirect_uri: args.redirectUri,
-      organization_id: args.organizationId,
-    },
-  });
-}
-
-/**
- * Hand the SDK the URL we received from a `Linking` deep-link event.
- * We extract the `token` query param, hit the JSON variant of the
- * callback endpoint, and decode the session envelope.
- */
-export async function consumeMagicLinkCallback(
-  http: HTTPClient,
-  url: string,
-): Promise<DecodedEnvelope> {
-  const token = extractTokenFromUrl(url);
-  if (!token) {
-    throw new AuthioError({
-      code: AuthioErrorCode.MagicLinkInvalidCallback,
-      message: `consumeMagicLinkCallback: no 'token' param in URL ${url}`,
+  const redirectUri = args.redirectUri && canonicalRedirectUri(args.redirectUri);
+  // Without a secure random source the server makes the nonce up. We can then
+  // only check that a link was asked for on this device, not which one.
+  const pending = redirectUri
+    ? await addPending(storage, { nonce: randomNonce(), redirectUri })
+    : undefined;
+  try {
+    await http.send<unknown>({
+      method: "POST",
+      path: "/v1/auth/magic-link/send",
+      body: {
+        destination: args.destination,
+        redirect_uri: redirectUri,
+        organization_id: args.organizationId,
+        client_state_nonce: pending?.nonce ?? undefined,
+      },
     });
+  } catch (e) {
+    if (pending) await dropPending(storage, pending);
+    throw e;
   }
-  const env = await http.send<SessionEnvelopeWire>({
-    method: "POST",
-    path: "/v1/auth/magic-link/callback",
-    query: { token },
-    headers: { accept: "application/json" },
-  });
-  return decodeEnvelope(env);
 }
 
 /**

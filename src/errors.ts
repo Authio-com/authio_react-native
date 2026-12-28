@@ -52,6 +52,7 @@ export const AuthioErrorCode = {
   OAuthInvalidCallback: "oauth_invalid_callback",
   OAuthOpenerMissing: "oauth_opener_missing",
   MagicLinkInvalidCallback: "magic_link_invalid_callback",
+  StepUpRequired: "step_up_required",
   StorageUnavailable: "storage_unavailable",
   NetworkError: "network_error",
   ServerError: "server_error",

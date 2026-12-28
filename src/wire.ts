@@ -1,6 +1,7 @@
 // Wire -> domain mappers. Keep all snake_case → camelCase translation in
 // one file so the rest of the SDK can speak in domain types.
 
+import { AuthioError, AuthioErrorCode } from "./errors";
 import type {
   AuthioSession,
   Membership,
@@ -67,6 +68,17 @@ export interface DecodedEnvelope {
 }
 
 export function decodeEnvelope(w: SessionEnvelopeWire): DecodedEnvelope {
+  if (!w?.access_token) {
+    // A risky sign-in is answered with a challenge instead of a session.
+    const stepUp = (w as { decision?: string } | undefined)?.decision === "step_up";
+    throw new AuthioError({
+      code: stepUp ? AuthioErrorCode.StepUpRequired : AuthioErrorCode.ServerError,
+      message: stepUp
+        ? "an extra sign-in step is required"
+        : "the server returned no session",
+      details: w,
+    });
+  }
   const user = w.user ? decodeUser(w.user) : undefined;
   const activeOrganization = w.active_organization
     ? decodeOrganization(w.active_organization)

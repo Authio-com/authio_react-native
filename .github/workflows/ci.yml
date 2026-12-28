@@ -23,3 +23,13 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: The bundle loads, and keeps the requires Metro has to see
+        run: |
+          for m in react-native react-native-passkey @react-native-async-storage/async-storage; do
+            grep -qF "require(\"$m\")" dist/index.js || { echo "::error::dist lost require($m)"; exit 1; }
+          done
+          node --input-type=module -e '
+            import { AuthioProvider, useAuthio } from "@useauthio/react-native";
+            import * as provider from "@useauthio/react-native/provider";
+            if (!useAuthio || provider.AuthioProvider !== AuthioProvider) process.exit(1);
+          '

@@ -114,6 +114,7 @@ async function getCredential(options: unknown): Promise<unknown> {
 export async function signUpWithPasskey(
   http: HTTPClient,
   args: { email: string; name?: string; organizationId?: string },
+  origin?: string,
 ): Promise<DecodedEnvelope> {
   if (!args.email) {
     throw new AuthioError({
@@ -122,12 +123,13 @@ export async function signUpWithPasskey(
     });
   }
 
-  const options = await http.send<{
-    publicKey: Record<string, unknown>;
-    flowId: string;
-  }>({
+  const headers = originHeader(origin);
+  // The body is the WebAuthn options themselves, which is what the native
+  // module takes.
+  const options = await http.send<Record<string, unknown>>({
     method: "POST",
     path: "/v1/auth/passkey/register/options",
+    headers,
     body: {
       email: args.email,
       name: args.name,
@@ -142,11 +144,12 @@ export async function signUpWithPasskey(
     method: "POST",
     path: "/v1/auth/passkey/register/verify",
     body: {
-      flow_id: (options as { flowId?: string }).flowId,
+      email: args.email,
+      organization_id: args.organizationId,
       credential,
       device_signals: deviceFields.device_signals,
     },
-    headers: deviceFields.headers,
+    headers: { ...headers, ...deviceFields.headers },
   });
   return decodeEnvelope(env);
 }
@@ -164,13 +167,15 @@ export interface SignInWithPasskeyArgs {
 export async function signInWithPasskey(
   http: HTTPClient,
   args: SignInWithPasskeyArgs = {},
+  origin?: string,
 ): Promise<DecodedEnvelope> {
-  const options = await http.send<{
-    publicKey: Record<string, unknown>;
-    flowId: string;
-  }>({
+  const headers = originHeader(origin);
+  // The body is the WebAuthn options themselves, which is what the native
+  // module takes.
+  const options = await http.send<Record<string, unknown>>({
     method: "POST",
     path: "/v1/auth/passkey/login/options",
+    headers,
     body: {
       email: args.email,
       organization_id: args.organizationId,
@@ -184,11 +189,12 @@ export async function signInWithPasskey(
     method: "POST",
     path: "/v1/auth/passkey/login/verify",
     body: {
-      flow_id: (options as { flowId?: string }).flowId,
+      email: args.email,
+      organization_id: args.organizationId,
       credential,
       device_signals: deviceFields.device_signals,
     },
-    headers: deviceFields.headers,
+    headers: { ...headers, ...deviceFields.headers },
   });
   return decodeEnvelope(env);
 }
@@ -196,6 +202,10 @@ export async function signInWithPasskey(
 /* ---------------------------------------------------------------- *
  * Small helpers
  * ---------------------------------------------------------------- */
+
+function originHeader(origin?: string): Record<string, string> {
+  return origin ? { "x-authio-origin": origin } : {};
+}
 
 async function createCredentialWithCancelHandling(
   options: unknown,

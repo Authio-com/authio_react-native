@@ -7,11 +7,12 @@
 
 import { AuthioError, AuthioErrorCode } from "./errors";
 
-const USER_AGENT = "authio-react-native/0.2.0";
+const USER_AGENT = "authio-react-native/0.3.0";
 
 export interface HTTPClientOptions {
   baseURL: string;
   publishableKey: string;
+  projectId?: string;
   fetchImpl?: typeof fetch;
 }
 
@@ -31,11 +32,13 @@ export interface SendOptions<B> {
 export class HTTPClient {
   readonly baseURL: string;
   readonly publishableKey: string;
+  readonly projectId?: string;
   private readonly fetchImpl: typeof fetch;
 
   constructor(opts: HTTPClientOptions) {
     this.baseURL = opts.baseURL.replace(/\/+$/, "");
     this.publishableKey = opts.publishableKey;
+    this.projectId = opts.projectId;
     this.fetchImpl = opts.fetchImpl ?? globalThis.fetch.bind(globalThis);
   }
 
@@ -54,6 +57,7 @@ export class HTTPClient {
     const headers: Record<string, string> = {
       "user-agent": USER_AGENT,
       "x-authio-publishable-key": this.publishableKey,
+      ...(this.projectId ? { "x-authio-project": this.projectId } : {}),
       ...(opts.acceptJSON !== false ? { accept: "application/json" } : {}),
       ...opts.headers,
     };

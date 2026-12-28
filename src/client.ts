@@ -8,11 +8,8 @@
 
 import { HTTPClient } from "./http";
 import { AuthioError, AuthioErrorCode } from "./errors";
-import {
-  consumeMagicLinkCallback as consumeMagicLink,
-  sendMagicLink,
-  type SendMagicLinkArgs,
-} from "./magic-link";
+import { consumeCallback } from "./callback";
+import { sendMagicLink, type SendMagicLinkArgs } from "./magic-link";
 import {
   signInWithPasskey as doSignInWithPasskey,
   signUpWithPasskey as doSignUpWithPasskey,
@@ -20,7 +17,6 @@ import {
   type SignInWithPasskeyArgs,
 } from "./passkey";
 import {
-  consumeOAuthCallback as doConsumeOAuthCallback,
   startOAuth,
   type SignInWithOAuthArgs,
   type SignInWithOAuthHandle,
@@ -40,11 +36,12 @@ import type {
   UserWire,
 } from "./types";
 
-const DEFAULT_API_URL = "https://api.authio.com";
+const DEFAULT_API_URL = "https://identity.authio.com";
 
 export class AuthioClient {
   readonly publishableKey: string;
   readonly apiUrl: string;
+  private readonly passkeyOrigin?: string;
   readonly storage: SessionStorage;
   readonly http: HTTPClient;
   private readonly opener:
@@ -60,10 +57,12 @@ export class AuthioClient {
     }
     this.publishableKey = opts.publishableKey;
     this.apiUrl = (opts.apiUrl ?? DEFAULT_API_URL).replace(/\/+$/, "");
+    this.passkeyOrigin = opts.passkeyOrigin;
     this.storage = opts.storage ?? defaultStorage();
     this.http = new HTTPClient({
       baseURL: this.apiUrl,
       publishableKey: this.publishableKey,
+      projectId: opts.projectId,
       fetchImpl: opts.fetch,
     });
     this.opener = opts.openURL ?? defaultURLOpener();
@@ -78,7 +77,7 @@ export class AuthioClient {
   async signInWithPasskey(
     args: SignInWithPasskeyArgs = {},
   ): Promise<AuthioSession> {
-    const env = await doSignInWithPasskey(this.http, args);
+    const env = await doSignInWithPasskey(this.http, args, this.passkeyOrigin);
     await this.persist(env.session);
     return env.session;
   }
@@ -88,7 +87,7 @@ export class AuthioClient {
     name?: string;
     organizationId?: string;
   }): Promise<AuthioSession> {
-    const env = await doSignUpWithPasskey(this.http, args);
+    const env = await doSignUpWithPasskey(this.http, args, this.passkeyOrigin);
     await this.persist(env.session);
     return env.session;
   }
@@ -96,13 +95,11 @@ export class AuthioClient {
   /* ---------------- Magic link ---------------- */
 
   async sendMagicLink(args: SendMagicLinkArgs): Promise<void> {
-    await sendMagicLink(this.http, args);
+    await sendMagicLink(this.http, this.storage, args);
   }
 
   async consumeMagicLinkCallback(url: string): Promise<AuthioSession> {
-    const env = await consumeMagicLink(this.http, url);
-    await this.persist(env.session);
-    return env.session;
+    return (await this.consumeMagicLinkCallbackEnvelope(url)).session;
   }
 
   /* ---------------- OAuth ---------------- */
@@ -128,13 +125,18 @@ export class AuthioClient {
   startOAuth(
     args: Omit<SignInWithOAuthArgs, "openURL">,
   ): SignInWithOAuthHandle {
-    return startOAuth(this.http, { ...args, openURL: this.opener ?? undefined });
+    return startOAuth(this.http, this.storage, { ...args, openURL: this.opener ?? undefined });
   }
 
   async consumeOAuthCallback(url: string): Promise<AuthioSession> {
-    const env = await doConsumeOAuthCallback(this.http, url);
+    return (await this.consume(url, AuthioErrorCode.OAuthInvalidCallback)).session;
+  }
+
+  /** Email links and OAuth come back the same way, so either method takes both. */
+  private async consume(url: string, errorCode: string): Promise<DecodedEnvelope> {
+    const env = await consumeCallback(this.http, this.storage, url, errorCode);
     await this.persist(env.session);
-    return env.session;
+    return env;
   }
 
   /* ---------------- Session ops ---------------- */
@@ -242,7 +244,7 @@ export class AuthioClient {
   async signInWithPasskeyEnvelope(
     args: SignInWithPasskeyArgs = {},
   ): Promise<DecodedEnvelope> {
-    const env = await doSignInWithPasskey(this.http, args);
+    const env = await doSignInWithPasskey(this.http, args, this.passkeyOrigin);
     await this.persist(env.session);
     return env;
   }
@@ -252,14 +254,12 @@ export class AuthioClient {
     name?: string;
     organizationId?: string;
   }): Promise<DecodedEnvelope> {
-    const env = await doSignUpWithPasskey(this.http, args);
+    const env = await doSignUpWithPasskey(this.http, args, this.passkeyOrigin);
     await this.persist(env.session);
     return env;
   }
 
   async consumeMagicLinkCallbackEnvelope(url: string): Promise<DecodedEnvelope> {
-    const env = await consumeMagicLink(this.http, url);
-    await this.persist(env.session);
-    return env;
+    return this.consume(url, AuthioErrorCode.MagicLinkInvalidCallback);
   }
 }
