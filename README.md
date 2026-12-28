@@ -152,8 +152,11 @@ useEffect(() => {
 - `redirectUri` needs a name after the slashes: `myapp://auth`, not `myapp:///auth`.
 - A link only works on the device that asked for it, within 15 minutes. This
   stops someone signing a person into the wrong account by sending them a link.
-- Passkeys work on iOS. Android passkeys are not supported by the Authio API
-  yet; offer email links or OAuth there.
+- Passkeys belong to your website, which you pass as `passkeyOrigin`. iOS and
+  Android only offer them once the site and Authio both know your app: follow
+  [Mobile considerations](https://docs.authio.com/guides/webauthn-custom-domains#mobile).
+  On Android, `rp_origin_invalid` means the app's signing certificate is not
+  listed under **Developer → Allowed origins**.
 - OAuth needs a secure random source. If your app has no
   `crypto.getRandomValues`, install `react-native-get-random-values` and import
   it first in your entry file.
