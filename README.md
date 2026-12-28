@@ -152,6 +152,8 @@ useEffect(() => {
 - `redirectUri` needs a name after the slashes: `myapp://auth`, not `myapp:///auth`.
 - A link only works on the device that asked for it, within 15 minutes. This
   stops someone signing a person into the wrong account by sending them a link.
+- Passkeys work on iOS. Android passkeys are not supported by the Authio API
+  yet; offer email links or OAuth there.
 - OAuth needs a secure random source. If your app has no
   `crypto.getRandomValues`, install `react-native-get-random-values` and import
   it first in your entry file.

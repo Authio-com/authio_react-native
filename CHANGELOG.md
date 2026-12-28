@@ -25,6 +25,9 @@ workarounds. Existing workarounds keep working.
 - Released apps could not load `react-native-passkey`, AsyncStorage or
   `Linking`. The package now ships one CommonJS build that Metro can read.
 
+### Known limits
+- Passkeys on Android are not supported by the Authio API yet.
+
 ## [0.2.0] — 2026-06-12
 
 ### Changed
