@@ -80,14 +80,19 @@ describe("AuthioClient HTTP behaviour", () => {
       active_role: "admin",
     };
     const fetchMock = mockFetchOk(envelope);
+    const storage = new MemoryStorage();
     const c = new AuthioClient({
       publishableKey: "pk",
       apiUrl: "https://api.example.com",
       fetch: fetchMock as unknown as typeof fetch,
-      storage: new MemoryStorage(),
+      storage,
     });
+    await storage.set(
+      "authio.pending",
+      JSON.stringify([{ nonce: "n_1", redirectUri: "myapp://auth", expiresAt: Date.now() + 60_000 }]),
+    );
     const session = await c.consumeMagicLinkCallback(
-      "myapp://auth?token=abc123&other=ignored",
+      "myapp://auth?token=abc123&client_state_nonce=n_1&other=ignored",
     );
     expect(session.sessionId).toBe("sess_1");
     expect(session.orgId).toBe("org_1");
