@@ -7,7 +7,7 @@
 
 import { AuthioError, AuthioErrorCode } from "./errors";
 
-const USER_AGENT = "authio-react-native/0.3.1";
+const USER_AGENT = "authio-react-native/0.4.0";
 
 export interface HTTPClientOptions {
   baseURL: string;

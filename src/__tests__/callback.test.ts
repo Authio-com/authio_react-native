@@ -46,6 +46,9 @@ function server() {
         s.lastLink = finish(body.redirect_uri, body.client_state_nonce ?? null);
         return new Response(null, { status: 202 });
       }
+      if (url.includes("/magic-link/callback")) {
+        return json(200, ENVELOPE);
+      }
       if (url.endsWith("/session-handoff/exchange")) {
         if (s.failNext) return json(s.failNext--, { code: "unavailable" });
         const known = codes.get(body.code);
@@ -126,6 +129,43 @@ describe("email link", () => {
       ),
     ).rejects.toMatchObject({ code: "magic_link_invalid_callback" });
     expect(s.fetch).not.toHaveBeenCalled();
+  });
+
+  it("refuses a raw magic-link token this device never asked for", async () => {
+    const s = server();
+    const victim = device(s).client;
+    s.fetch.mockClear();
+    await expect(
+      victim.consumeMagicLinkCallback("myapp://auth?token=tok_attacker&client_state_nonce=not_ours"),
+    ).rejects.toMatchObject({ code: "magic_link_invalid_callback" });
+    await expect(
+      victim.consumeMagicLinkCallback("myapp://auth?token=tok_attacker"),
+    ).rejects.toMatchObject({ code: "magic_link_invalid_callback" });
+    expect(s.fetch).not.toHaveBeenCalled();
+  });
+
+  it("refuses a raw token that carries another sign-in's nonce", async () => {
+    const s = server();
+    const { client } = device(s);
+    await client.sendMagicLink({ destination: "x@y.com", redirectUri: "myapp://auth" });
+    s.fetch.mockClear();
+    await expect(
+      client.consumeMagicLinkCallback("myapp://auth?token=tok_1&client_state_nonce=someone_else"),
+    ).rejects.toMatchObject({ code: "magic_link_invalid_callback" });
+    expect(s.fetch).not.toHaveBeenCalled();
+  });
+
+  it("accepts a raw token from a sign-in this device started, once", async () => {
+    const s = server();
+    const { client } = device(s);
+    await client.sendMagicLink({ destination: "x@y.com", redirectUri: "myapp://auth" });
+    const link = s.lastLink.replace(/code=code_\d+/, "token=tok_1");
+    await expect(client.consumeMagicLinkCallback(link)).resolves.toMatchObject({
+      sessionId: "sess_1",
+    });
+    await expect(client.consumeMagicLinkCallback(link)).rejects.toMatchObject({
+      code: "magic_link_invalid_callback",
+    });
   });
 
   it("works without a secure random source, but only once a link was requested", async () => {
@@ -239,12 +279,16 @@ describe("OAuth", () => {
 });
 
 it("reports an extra sign-in step instead of a broken session", async () => {
-  const { client } = device({
+  const { client, storage } = device({
     ...server(),
     fetch: vi.fn(async () => json(200, { decision: "step_up", challenge_id: "chl_1" })),
   });
+  await storage.set(
+    "authio.pending",
+    JSON.stringify([{ nonce: "n_1", redirectUri: "https://example.com/a", expiresAt: Date.now() + 60_000 }]),
+  );
   await expect(
-    client.consumeMagicLinkCallback("https://example.com/a?token=t"),
+    client.consumeMagicLinkCallback("https://example.com/a?token=t&client_state_nonce=n_1"),
   ).rejects.toMatchObject({ code: "step_up_required" });
   expect(await client.loadSession()).toBeNull();
 });

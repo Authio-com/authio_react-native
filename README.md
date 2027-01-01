@@ -149,6 +149,8 @@ useEffect(() => {
 }, [client, setSession]);
 ```
 
+A link that carries a raw `token` instead of a `code` is accepted only when it also carries the `client_state_nonce` of a sign-in this device started with `sendMagicLink`. Any other link is refused with `magic_link_invalid_callback` before a request is made. A magic link requested on another device, or on the web, does not complete in the app.
+
 - `redirectUri` needs a name after the slashes: `myapp://auth`, not `myapp:///auth`.
 - A link only works on the device that asked for it, within 15 minutes. This
   stops someone signing a person into the wrong account by sending them a link.
