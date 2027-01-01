@@ -4,7 +4,7 @@ All notable changes to `@useauthio/react-native` are documented here. This
 project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.0] — 2027-01-01
 
 ### Security
 - A deep link with a raw magic-link `token` is accepted only when it carries the `client_state_nonce` of a sign-in this device started. Before, a `token` link was redeemed without any pending-sign-in check. Such links now fail with `magic_link_invalid_callback` before a request is made. The pending sign-in is dropped after a successful redemption.
